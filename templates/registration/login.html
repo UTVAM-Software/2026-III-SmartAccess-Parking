@@ -1,20 +1,30 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Iniciar sesión · SmartAccess Parking{% endblock %}
 
 {% block content %}
-<section class="mx-auto auth-card">
-    <div class="app-card p-4 p-md-5">
-        <h1 class="page-title mb-4">Iniciar sesión</h1>
+<section class="auth-shell login-shell">
+    <div class="auth-showcase">
+        <img class="auth-logo" src="{% static 'img/smartaccess-parking-logo.jpeg' %}" alt="SmartAccess Parking">
+        <span class="eyebrow eyebrow-light">ACCESO INTELIGENTE · MOVILIDAD INCLUSIVA</span>
+        <h1>Tu espacio,<br>más accesible.</h1>
+        <p>Gestiona el acceso y las acreditaciones desde una plataforma diseñada para cada plaza.</p>
+        <div class="auth-trust-row"><span aria-hidden="true">✓</span> Acceso seguro · Operación por plaza</div>
+    </div>
+    <div class="app-card auth-form-card">
+        <span class="eyebrow">BIENVENIDO DE NUEVO</span>
+        <h2>Iniciar sesión</h2>
+        <p class="auth-form-intro">Ingresa con tu cuenta para continuar.</p>
         <form method="post" class="django-form">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
             {{ form.as_p }}
-            <button class="btn btn-primary rounded-pill px-4" type="submit">Entrar</button>
+            <button class="btn btn-primary rounded-pill px-4 auth-submit" type="submit">Entrar a mi cuenta <span aria-hidden="true">→</span></button>
         </form>
-        <p class="text-secondary mt-4 mb-0">
+        <p class="auth-signup-link">
             ¿Aún no tienes cuenta?
-            <a href="{% url 'usuarios:registro_publico' %}">Regístrate aquí</a>.
+            <a href="{% url 'usuarios:registro_publico' %}">Crear cuenta</a>
         </p>
     </div>
 </section>

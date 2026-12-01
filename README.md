@@ -57,6 +57,13 @@ $env:DJANGO_ALLOWED_HOSTS = "localhost,127.0.0.1,testserver"
 
 Cada integrante debe generar y mantener su propia `DJANGO_SECRET_KEY`; no se debe compartir ni subir al repositorio. En producción, configura una clave privada, `DJANGO_DEBUG=false` y `DJANGO_ALLOWED_HOSTS` con los nombres de host reales. Configura también `DJANGO_EMAIL_BACKEND`; el valor usado localmente por defecto es la consola de Django. Si se despliega detrás de un proxy HTTPS, revisa `DJANGO_CSRF_TRUSTED_ORIGINS` y `DJANGO_BEHIND_HTTPS_PROXY`.
 
+El acceso limita a 10 contraseñas fallidas por dirección cada 15 minutos y el registro público a 5 envíos por hora. En local se usa una caché en memoria de un solo proceso. En producción configura una caché compartida para que los límites se apliquen entre todos los procesos web. Por ejemplo, con Redis instalado en el entorno (`pip install redis`):
+
+```powershell
+$env:DJANGO_CACHE_BACKEND = "django.core.cache.backends.redis.RedisCache"
+$env:DJANGO_CACHE_LOCATION = "redis://127.0.0.1:6379/1"
+```
+
 ## Base de datos
 
 La conexión se configura sin editar `SmartAccessParking/settings.py` mediante estas variables:
@@ -115,7 +122,7 @@ Las imágenes de acreditación se guardan en almacenamiento privado, fuera de `M
 
 El sistema prepara los grupos **Administrador de estacionamiento** y **Viene viene** al aplicar las migraciones. Una cuenta raíz crea cuentas normales en `/admin/` y las asigna a una o varias plazas desde **Plazas**; la asignación aplica automáticamente el grupo y los permisos correspondientes, y quitarlas de todas sus plazas revoca ese rol. Mantén `is_staff` y `is_superuser` desactivados en ambas cuentas: el administrador entra por `/acceso/` al **Panel de operación**, y el personal de acceso entra directamente a **Validar placa**. Sus permisos y plazas quedan limitados a las funciones y ubicaciones asignadas. La cuenta raíz conserva la administración global de Django.
 
-El panel del administrador muestra acreditaciones pendientes, fotos privadas para revisar, cajones, revisiones de placa e incidencias de sus plazas. El administrador aprueba una acreditación tras revisar el documento y establece su fecha de validación y, si aplica, la fecha de vencimiento. El personal **Viene viene** solo puede subir una foto o escribir la placa en una plaza asignada; recibe una respuesta clara sobre si la persona, el vehículo y la acreditación están vigentes para esa plaza. Esta consulta no crea boletos ni ocupa cajones.
+El panel del administrador muestra acreditaciones pendientes, fotos privadas para revisar, cajones, revisiones de placa e incidencias de sus plazas. El administrador aprueba una acreditación tras revisar el documento y establece su fecha de validación y, si aplica, la fecha de vencimiento. El sistema guarda quién hizo la revisión y cuándo; después de actualizar el proyecto aplica la migración con `python manage.py migrate`. El personal **Viene viene** solo puede subir una foto o escribir la placa en una plaza asignada; recibe una respuesta de autorización sin revelar si una placa pertenece a alguien que solicitó acceso en otra plaza. Esta consulta no crea boletos ni ocupa cajones.
 
 Asigna permisos a personas o grupos desde `/admin/`. Las vistas verifican los permisos del lado del servidor, también al abrir una URL directamente; el menú oculta los módulos que la cuenta no puede consultar.
 
@@ -134,7 +141,7 @@ Los grupos de aplicación se sincronizan con permisos de mínimo privilegio al e
 - El personal de acceso puede escribir la placa o adjuntar una fotografía. OCR solo propone la lectura: el personal debe revisar y confirmar la placa. Las lecturas con confianza baja requieren captura manual.
 - La respuesta requiere vehículo y perfil activos, solicitud de la persona para la plaza seleccionada y acreditación de discapacidad aprobada y vigente.
 - Cada consulta queda en el historial para que el administrador pueda supervisar la actividad. Validar una placa no abre una entrada, no crea boleto y no ocupa un cajón.
-- Las fotografías de documentos y de evidencia se guardan en almacenamiento privado y se sirven mediante vistas con autorización limitada a la persona titular o a operadores de la plaza correspondiente.
+- Las fotografías de documentos y de evidencia se guardan en almacenamiento privado con permisos restrictivos al crear archivos en sistemas que admiten permisos POSIX, y se sirven mediante vistas con autorización limitada a la persona titular o a operadores de la plaza correspondiente. En servidores Windows, limita también la ACL de `private_media` a la cuenta del servicio y al personal administrador.
 - Todavía no hay integración automática con cámara o sensores físicos; el personal de acceso carga la fotografía manualmente o escribe la placa.
 - Los datos de pago existentes son históricos; no se procesan cobros.
 

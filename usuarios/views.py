@@ -18,6 +18,7 @@ from common.views import (
     ProtectedDeleteView,
     managed_plazas,
 )
+from common.throttling import check_and_increment, throttled_response
 from .forms import (
     AcreditacionForm,
     RegistroPublicoForm,
@@ -38,6 +39,19 @@ class RegistroPublicoView(FormView):
 
     form_class = RegistroPublicoForm
     template_name = "usuarios/registro_publico.html"
+    rate_limit = 5
+    rate_window_seconds = 60 * 60
+
+    def dispatch(self, request, *args, **kwargs):
+        if request.method == "POST":
+            attempts = check_and_increment(
+                request,
+                "public-registration",
+                self.rate_window_seconds,
+            )
+            if attempts > self.rate_limit:
+                return throttled_response(request, self.rate_window_seconds)
+        return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
         try:
@@ -323,6 +337,15 @@ class AcreditacionCreateView(ManagedPlazaFormMixin, AccesoUsuariosMixin, CreateV
     success_url = reverse_lazy("usuarios:acreditacion_list")
     extra_context = {"title": "Crear acreditación"}
 
+    def form_valid(self, form):
+        if any(
+            form.cleaned_data.get(field)
+            for field in ("estado", "fecha_validacion", "fecha_vencimiento")
+        ):
+            form.instance.revisada_por = self.request.user
+            form.instance.revisada_en = timezone.now()
+        return super().form_valid(form)
+
 
 class AcreditacionUpdateView(ManagedPlazaFormMixin, AccesoUsuariosMixin, UpdateView):
     """Actualiza el estado y vigencia de una acreditación."""
@@ -333,6 +356,14 @@ class AcreditacionUpdateView(ManagedPlazaFormMixin, AccesoUsuariosMixin, UpdateV
     template_name = "crud/form.html"
     success_url = reverse_lazy("usuarios:acreditacion_list")
     extra_context = {"title": "Editar acreditación"}
+
+    def form_valid(self, form):
+        if {"estado", "fecha_validacion", "fecha_vencimiento"}.intersection(
+            form.changed_data
+        ):
+            form.instance.revisada_por = self.request.user
+            form.instance.revisada_en = timezone.now()
+        return super().form_valid(form)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

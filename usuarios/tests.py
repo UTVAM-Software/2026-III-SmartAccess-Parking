@@ -218,3 +218,33 @@ class RegistroPublicoAcreditacionTests(TestCase):
 		self.assertContains(response, "Persona Nueva Prueba")
 		response = self.client.get(reverse("estacionamientos:panel_operacion"))
 		self.assertContains(response, "Persona Nueva Prueba")
+
+	def test_approval_records_reviewer_and_timestamp(self):
+		profile = Usuario.objects.create(
+			nombre="Persona por revisar",
+			correo_electronico="pendiente@example.test",
+			telefono="5550000001",
+		)
+		profile.plazas.add(self.plaza)
+		accreditation = Acreditacion.objects.create(
+			usuario=profile,
+			tipo=Acreditacion.Tipo.DISCAPACIDAD,
+		)
+		self.client.force_login(self.reviewer)
+
+		response = self.client.post(
+			reverse("usuarios:acreditacion_update", args=[accreditation.pk]),
+			{
+				"usuario": profile.pk,
+				"tipo": Acreditacion.Tipo.DISCAPACIDAD,
+				"fecha_validacion": timezone.localdate().isoformat(),
+				"fecha_vencimiento": "",
+				"estado": "on",
+			},
+		)
+
+		self.assertRedirects(response, reverse("usuarios:acreditacion_list"))
+		accreditation.refresh_from_db()
+		self.assertTrue(accreditation.estado)
+		self.assertEqual(accreditation.revisada_por, self.reviewer)
+		self.assertIsNotNone(accreditation.revisada_en)

@@ -9,6 +9,13 @@ from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
 from django.views.generic import DeleteView, TemplateView
 
+from common.throttling import (
+    check_and_increment,
+    is_rate_limited,
+    reset_rate_limit,
+    throttled_response,
+)
+
 
 PLAZA_SCOPE_LOOKUPS = {
     "estacionamientos.plaza": None,
@@ -99,13 +106,35 @@ def get_landing_url(user):
 class AccessAwareLoginView(LoginView):
     """Send users to an area they can actually access after login."""
 
+    rate_limit_scope = "login-failures"
+    rate_limit = 10
+    rate_window_seconds = 15 * 60
+
     def dispatch(self, request, *args, **kwargs):
         # Avoid a second login in an already authenticated browser session.
         # Re-authenticating rotates the CSRF token and invalidates open forms
         # in other tabs, which is expected Django security behavior.
         if request.user.is_authenticated:
             return redirect(get_landing_url(request.user))
+        if request.method == "POST" and is_rate_limited(
+            request, self.rate_limit_scope, self.rate_limit
+        ):
+            return throttled_response(request, self.rate_window_seconds)
         return super().dispatch(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        attempts = check_and_increment(
+            self.request,
+            self.rate_limit_scope,
+            self.rate_window_seconds,
+        )
+        if attempts >= self.rate_limit:
+            return throttled_response(self.request, self.rate_window_seconds)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        reset_rate_limit(self.request, self.rate_limit_scope)
+        return super().form_valid(form)
 
     def get_success_url(self):
         redirect_to = self.get_redirect_url()

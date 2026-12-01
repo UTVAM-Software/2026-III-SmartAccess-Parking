@@ -77,18 +77,14 @@ def validate_disability_plate(
         ).filter(placa__iexact=plate)[:2]
     )
     if not vehicles:
-        return reject("La placa no está registrada en el sistema.")
+        return reject("No hay autorización vigente para esta plaza.")
     if len(vehicles) > 1:
         return reject("La placa coincide con más de un vehículo registrado.")
 
     vehicle = vehicles[0]
     user = vehicle.usuario
     if not user.plazas.filter(pk=plaza.pk).exists():
-        return reject(
-            "La persona no solicitó acceso para esta plaza.",
-            user,
-            vehicle,
-        )
+        return reject("No hay autorización vigente para esta plaza.")
     if not user.estado or not vehicle.estado:
         return reject("La cuenta o el vehículo está inactivo.", user, vehicle)
     if user.cuenta_id and not user.cuenta.is_active:
@@ -192,21 +188,13 @@ def process_manual_access(
                 )
             )
             if len(vehicles) != 1:
-                reason = (
-                    "La placa coincide con más de un vehículo."
-                    if vehicles
-                    else "No hay un vehículo registrado con esa placa."
-                )
+                reason = "No hay autorización vigente para esta plaza."
                 return reject(reason)
 
             vehicle = vehicles[0]
             user = vehicle.usuario
             if not user.plazas.filter(pk=plaza.pk).exists():
-                return reject(
-                    "El usuario no solicitó acceso para esta plaza.",
-                    user,
-                    vehicle,
-                )
+                return reject("No hay autorización vigente para esta plaza.")
             account_active = not user.cuenta_id or user.cuenta.is_active
             if not user.estado or not vehicle.estado or not account_active:
                 return reject(

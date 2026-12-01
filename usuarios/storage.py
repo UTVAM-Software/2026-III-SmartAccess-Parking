@@ -11,7 +11,10 @@ class PrivateDocumentStorage(FileSystemStorage):
     """Guarda las acreditaciones fuera de MEDIA_URL y exige una vista protegida."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__(
+            file_permissions_mode=0o600,
+            directory_permissions_mode=0o700,
+        )
 
     @property
     def location(self):  # pylint: disable=invalid-overridden-method

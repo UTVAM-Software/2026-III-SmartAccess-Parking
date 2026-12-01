@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Espera un momento · SmartAccess Parking{% endblock %}
+
+{% block content %}
+<section class="rate-limit-page">
+    <div class="rate-limit-card">
+        <span class="rate-limit-icon" aria-hidden="true">⌛</span>
+        <span class="eyebrow">PAUSA DE SEGURIDAD</span>
+        <h1>Espera un momento</h1>
+        <p>Se hicieron varios intentos seguidos. Por seguridad, vuelve a intentarlo en unos {{ retry_after_minutes }} minutos.</p>
+        <a class="btn btn-primary rounded-pill px-4" href="{% url 'login' %}">Volver al acceso</a>
+    </div>
+</section>
+{% endblock %}

@@ -21,7 +21,7 @@
              aria-label="Navegación principal">
             <div class="container-fluid px-3 px-lg-4">
                 <a class="navbar-brand text-decoration-none" href="{% url 'home' %}">
-                    <span class="brand-mark" aria-hidden="true">P</span>
+                    <img class="brand-logo" src="{% static 'img/smartaccess-parking-logo.jpeg' %}" alt="">
                     <span>SmartAccess Parking</span>
                 </a>
 
@@ -96,7 +96,8 @@
     </main>
 
     <footer class="app-footer py-3 px-3">
-        SmartAccess Parking · Gestión y control de estacionamientos
+        <img src="{% static 'img/smartaccess-parking-logo.jpeg' %}" alt="" class="footer-logo">
+        <span>SmartAccess Parking · Gestión y control de estacionamientos</span>
     </footer>
 
     <script

@@ -345,11 +345,47 @@ class RegistrosCRUDTests(TestCase):
         )
 
         self.assertEqual(attempt.resultado, IntentoAcceso.Resultado.RECHAZADO)
-        self.assertIn("No hay un vehículo", attempt.motivo_rechazo)
+        self.assertEqual(
+            attempt.motivo_rechazo,
+            "No hay autorización vigente para esta plaza.",
+        )
         self.assertIsNone(attempt.vehiculo)
         self.assertIsNone(attempt.estacionamiento)
         self.assertEqual(RegistroUso.objects.count(), 0)
         self.assertEqual(Boleto.objects.count(), 0)
+
+    def test_foreign_plaza_plate_does_not_reveal_user_or_vehicle(self):
+        """Unknown and out-of-scope plates return the same private result."""
+        unknown_attempt = process_manual_access(
+            operator=self.user,
+            plaza=self.plaza,
+            placa_capturada="NO-EXISTE-9",
+        )
+        other_plaza = Plaza.objects.create(nombre="Otra plaza")
+        other_profile = Usuario.objects.create(
+            nombre="Perfil privado",
+            correo_electronico="privado@example.test",
+            telefono="5550000000",
+        )
+        other_profile.plazas.add(other_plaza)
+        other_vehicle = Vehiculo.objects.create(
+            placa="PRIV123",
+            usuario=other_profile,
+            modelo="Vehículo de prueba",
+        )
+
+        foreign_attempt = process_manual_access(
+            operator=self.user,
+            plaza=self.plaza,
+            placa_capturada=other_vehicle.placa,
+        )
+
+        self.assertEqual(
+            foreign_attempt.motivo_rechazo,
+            unknown_attempt.motivo_rechazo,
+        )
+        self.assertIsNone(foreign_attempt.usuario)
+        self.assertIsNone(foreign_attempt.vehiculo)
 
     def test_manual_attempt_view_persists_rejection_without_ticket(self):
         """La vista manual registra el resultado sin aceptar uno del cliente."""
@@ -364,11 +400,37 @@ class RegistrosCRUDTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "NO AUTORIZADO")
-        self.assertContains(response, "La placa no est\u00e1 registrada en el sistema.")
+        self.assertContains(response, "No hay autorización vigente para esta plaza.")
         attempt = IntentoAcceso.objects.get()
         self.assertEqual(attempt.resultado, IntentoAcceso.Resultado.RECHAZADO)
         self.assertEqual(RegistroUso.objects.count(), 0)
         self.assertEqual(Boleto.objects.count(), 0)
+
+    def test_manual_attempt_view_hides_vehicle_from_another_plaza(self):
+        """The operational screen does not disclose another plaza's profile."""
+        other_plaza = Plaza.objects.create(nombre="Plaza fuera de alcance")
+        private_profile = Usuario.objects.create(
+            nombre="Perfil fuera de alcance",
+            correo_electronico="otro@example.test",
+            telefono="5550000002",
+        )
+        private_profile.plazas.add(other_plaza)
+        private_vehicle = Vehiculo.objects.create(
+            placa="OTR456",
+            usuario=private_profile,
+            modelo="Vehículo privado",
+        )
+
+        response = self.client.post(
+            reverse("registros:intento_create"),
+            {"placa_capturada": private_vehicle.placa, "plaza": self.plaza.pk},
+            follow=True,
+        )
+
+        self.assertContains(response, "No hay autorización vigente para esta plaza.")
+        attempt = IntentoAcceso.objects.get()
+        self.assertIsNone(attempt.usuario)
+        self.assertIsNone(attempt.vehiculo)
 
     def test_attempt_image_requires_view_permission(self):
         """El endpoint privado exige permiso incluso para URL directa."""
