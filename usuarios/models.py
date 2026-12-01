@@ -156,6 +156,14 @@ class Acreditacion(models.Model):
     fecha_validacion = models.DateField(null=True, blank=True)
     fecha_vencimiento = models.DateField(null=True, blank=True)
     estado = models.BooleanField(default=False)
+    revisada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="acreditaciones_revisadas",
+        null=True,
+        blank=True,
+    )
+    revisada_en = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "acreditacion"

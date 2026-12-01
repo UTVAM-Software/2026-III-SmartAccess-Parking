@@ -2,6 +2,7 @@
 
 from django.contrib import admin
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html
 
 from common.admin import SuperuserOnlyModelAdmin
@@ -46,13 +47,31 @@ class AcreditacionAdmin(SuperuserOnlyModelAdmin):
         "fecha_validacion",
         "fecha_vencimiento",
         "estado",
+        "revisada_por",
+        "revisada_en",
         "documento_privado",
     )
     list_filter = ("tipo", "estado")
     search_fields = ("usuario__nombre", "usuario__correo_electronico", "documento")
     list_select_related = ("usuario",)
     exclude = ("documento_imagen",)
-    readonly_fields = ("documento_privado",)
+    readonly_fields = ("documento_privado", "revisada_por", "revisada_en")
+
+    def save_model(self, request, obj, form, change):
+        """Keep the reviewer and time when approval data changes in admin."""
+        review_fields = {"estado", "fecha_validacion", "fecha_vencimiento"}
+        if (
+            change and review_fields.intersection(form.changed_data)
+        ) or (
+            not change
+            and any(
+                getattr(obj, field)
+                for field in ("estado", "fecha_validacion", "fecha_vencimiento")
+            )
+        ):
+            obj.revisada_por = request.user
+            obj.revisada_en = timezone.now()
+        super().save_model(request, obj, form, change)
 
     @admin.display(description="Documento")
     def documento_privado(self, obj):

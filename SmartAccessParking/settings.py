@@ -200,3 +200,18 @@ EMAIL_BACKEND = os.environ.get(
 )
 if not EMAIL_BACKEND:
     raise ImproperlyConfigured("Configura DJANGO_EMAIL_BACKEND fuera de desarrollo.")
+
+# Rate limits must use a cache shared by all workers in production. LocMem is
+# convenient for a single local development process.
+CACHES = {
+    "default": {
+        "BACKEND": os.environ.get(
+            "DJANGO_CACHE_BACKEND",
+            "django.core.cache.backends.locmem.LocMemCache",
+        ),
+        "LOCATION": os.environ.get("DJANGO_CACHE_LOCATION", "smartaccess-parking"),
+    }
+}
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 7 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024

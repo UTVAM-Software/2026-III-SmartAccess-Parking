@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Operación | SmartAccess Parking{% endblock %}
 
@@ -19,7 +20,7 @@
             </div>
         </div>
         <div class="dashboard-hero-side">
-            <div class="hero-emblem" aria-hidden="true">P</div>
+            <img class="hero-emblem hero-logo" src="{% static 'img/smartaccess-parking-logo.jpeg' %}" alt="">
             <span class="hero-side-label">Solicitudes por revisar</span>
             <strong class="hero-side-number">{{ pending_accreditation_count }}</strong>
             {% if perms.usuarios.view_acreditacion %}
