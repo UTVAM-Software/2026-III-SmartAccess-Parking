@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 import os
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
@@ -41,6 +42,8 @@ ALLOWED_HOSTS = [
     ).split(",")
     if host.strip()
 ]
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured("Configura DJANGO_ALLOWED_HOSTS para producción.")
 
 
 # Application definition
@@ -92,6 +95,7 @@ WSGI_APPLICATION = 'SmartAccessParking.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 DATABASE_ENGINE = os.environ.get(
     "DJANGO_DB_ENGINE",
     "django.db.backends.sqlite3",
@@ -102,7 +106,28 @@ elif DATABASE_ENGINE in {"postgres", "postgresql"}:
     DATABASE_ENGINE = "django.db.backends.postgresql"
 
 DATABASE_NAME = os.environ.get("DJANGO_DB_NAME", "").strip()
-if DATABASE_ENGINE == "django.db.backends.sqlite3":
+if DATABASE_URL:
+    parsed_database_url = urlsplit(DATABASE_URL)
+    if parsed_database_url.scheme not in {"postgres", "postgresql", "postgresql+psycopg"}:
+        raise ImproperlyConfigured("DATABASE_URL debe usar el esquema PostgreSQL.")
+    if not parsed_database_url.hostname or not parsed_database_url.path.strip("/"):
+        raise ImproperlyConfigured("DATABASE_URL debe incluir host y nombre de base de datos.")
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(parsed_database_url.path.lstrip("/")),
+            "USER": unquote(parsed_database_url.username or ""),
+            "PASSWORD": unquote(parsed_database_url.password or ""),
+            "HOST": parsed_database_url.hostname,
+            "PORT": str(parsed_database_url.port or ""),
+            "OPTIONS": dict(parse_qsl(parsed_database_url.query, keep_blank_values=True)),
+        }
+    }
+elif DATABASE_ENGINE == "django.db.backends.sqlite3":
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "SQLite no está permitido con DJANGO_DEBUG=false; configura PostgreSQL."
+        )
     DATABASES = {
         "default": {
             "ENGINE": DATABASE_ENGINE,
@@ -120,6 +145,10 @@ else:
             "PORT": os.environ.get("DJANGO_DB_PORT", ""),
         }
     }
+
+DATABASES["default"]["CONN_MAX_AGE"] = int(
+    os.environ.get("DJANGO_DB_CONN_MAX_AGE", "0")
+)
 
 
 # Password validation
@@ -163,6 +192,19 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
 
+# User uploads remain private and local by default. Set DJANGO_STORAGE_BACKEND=s3
+# in production to use the external private object-storage bucket.
+DJANGO_STORAGE_BACKEND = os.environ.get(
+    "DJANGO_STORAGE_BACKEND",
+    "filesystem" if DEBUG else "s3",
+).strip().lower()
+if DJANGO_STORAGE_BACKEND not in {"filesystem", "s3"}:
+    raise ImproperlyConfigured("DJANGO_STORAGE_BACKEND debe ser 'filesystem' o 's3'.")
+if not DEBUG and DJANGO_STORAGE_BACKEND != "s3":
+    raise ImproperlyConfigured(
+        "Configura almacenamiento S3 externo para conservar las cargas en producción."
+    )
+
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "registros:registro_list"
 LOGOUT_REDIRECT_URL = "login"
@@ -200,6 +242,17 @@ EMAIL_BACKEND = os.environ.get(
 )
 if not EMAIL_BACKEND:
     raise ImproperlyConfigured("Configura DJANGO_EMAIL_BACKEND fuera de desarrollo.")
+EMAIL_HOST = os.environ.get("DJANGO_EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("DJANGO_EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("DJANGO_EMAIL_USE_TLS", "false").strip().lower() in {
+    "1", "true", "yes"
+}
+EMAIL_USE_SSL = os.environ.get("DJANGO_EMAIL_USE_SSL", "false").strip().lower() in {
+    "1", "true", "yes"
+}
+DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_DEFAULT_FROM_EMAIL", "webmaster@localhost")
 
 # Rate limits must use a cache shared by all workers in production. LocMem is
 # convenient for a single local development process.
