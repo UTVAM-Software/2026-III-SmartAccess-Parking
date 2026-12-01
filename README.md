@@ -5,7 +5,7 @@ Sistema web Django para administrar usuarios, vehículos, acreditaciones, cajone
 ## Requisitos
 
 - Python **3.12, 3.13 o 3.14**; el proyecto se verificó con Python 3.12.6.
-- Django **6.1.1**, versión instalada en el entorno del proyecto y fijada en `requirements.txt`.
+- Django **6.1.3**, versión fijada en `requirements.txt`; el entorno local de validación aún tiene 6.1.1.
 - Pillow **12.3.0** estaba instalado en el entorno revisado; `requirements.txt` conserva el requisito `Pillow>=9.2`. Se utiliza para validar y procesar imágenes de los campos de imagen y para preparar imágenes del OCR.
 - Tesseract OCR es opcional y se instala por separado si se habilita la lectura OCR de placas. `pytesseract` es el conector de Python, no instala el motor.
 - PostgreSQL 15 o superior es opcional para despliegue; sus variables y el controlador se describen abajo.
@@ -146,3 +146,46 @@ Los grupos de aplicación se sincronizan con permisos de mínimo privilegio al e
 - Los datos de pago existentes son históricos; no se procesan cobros.
 
 En producción, Django activa redirección HTTPS y cookies seguras por defecto cuando `DJANGO_DEBUG=false`; revisa esos valores con la configuración del proxy y del servidor antes del despliegue.
+
+## Despliegue en Vercel
+
+El proyecto usa el soporte nativo de Django en Vercel. La plataforma detecta `manage.py`, lee `WSGI_APPLICATION` de `SmartAccessParking/settings.py` y ejecuta `collectstatic` porque `STATIC_ROOT` está configurado. No se requiere `vercel.json` ni un adaptador WSGI adicional. Los archivos CSS y de imagen incluidos en `static/` se publican desde el CDN de Vercel.
+
+1. Sube este repositorio a un proveedor Git y crea un proyecto de Vercel conectado a ese repositorio. Usa la raíz del proyecto como Root Directory.
+2. En Vercel configura las variables de entorno de la siguiente sección para Production y para Preview si usarás esas ramas.
+3. Selecciona Python 3.12 en la configuración de runtime/build si Vercel no la detecta desde el entorno. `requirements.txt` instala Django, Pillow, pytesseract, psycopg y el backend S3 opcional.
+4. Antes de enviar tráfico, ejecuta `python manage.py migrate --noinput` en un entorno que tenga acceso a la base PostgreSQL de producción y las mismas variables de conexión. Crea la cuenta administradora con `python manage.py createsuperuser` en ese entorno.
+5. Despliega y verifica las rutas de acceso y administración, además de una carga y lectura de cada tipo de imagen privada.
+
+Vercel ejecuta Django como función y el disco local es efímero. No guardes datos de usuarios en `MEDIA_ROOT` ni `PRIVATE_MEDIA_ROOT` en producción. Este proyecto conserva el almacenamiento privado local para desarrollo y ofrece almacenamiento S3 compatible opcional: configura `DJANGO_STORAGE_BACKEND=s3`, un bucket privado y credenciales de escritura/lectura. Los archivos de documentos y capturas siguen sin URL pública y continúan leyéndose mediante las vistas que aplican autorización. El bucket debe bloquear el acceso público; no configures ACL pública. `AWS_S3_ENDPOINT_URL` se usa para proveedores S3 compatibles distintos de AWS y se deja vacío para AWS.
+
+Si ya existen imágenes locales, cópialas al bucket antes del cambio, conservando las rutas relativas: el backend externo las guarda bajo el prefijo `private/`. La base de datos conserva los nombres de archivo y Django construye la clave S3 a partir de ese prefijo y del nombre. Comprueba que las imágenes antiguas puedan leerse desde sus vistas protegidas después de la copia.
+
+## Variables de entorno para producción
+
+Configura estos valores en **Vercel → Project → Settings → Environment Variables**. Usa valores reales únicamente en el panel de Vercel o en el gestor de secretos del proveedor, nunca en `.env.example` ni en Git.
+
+| Variable | Valor en producción |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Clave Django aleatoria y privada. Genera una con `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`. |
+| `DJANGO_DEBUG` | `false`. |
+| `DJANGO_ALLOWED_HOSTS` | Dominios exactos del proyecto, separados por coma; por ejemplo `mi-proyecto.vercel.app,mi-dominio.example`. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Orígenes HTTPS usados por los formularios, separados por coma; incluye el dominio Vercel y el dominio personalizado si aplica. |
+| `DJANGO_BEHIND_HTTPS_PROXY` | `true` para que Django respete el protocolo HTTPS reenviado por Vercel. |
+| `DJANGO_SECURE_SSL_REDIRECT` | `true` si todo el tráfico debe usar HTTPS. |
+| `DJANGO_EMAIL_BACKEND` | Envío SMTP: `django.core.mail.backends.smtp.EmailBackend`. No uses el backend de consola en producción. |
+| `DJANGO_EMAIL_HOST`, `DJANGO_EMAIL_PORT` | Servidor SMTP y puerto indicados por el proveedor de correo. |
+| `DJANGO_EMAIL_HOST_USER`, `DJANGO_EMAIL_HOST_PASSWORD` | Usuario SMTP y contraseña/token privado. |
+| `DJANGO_EMAIL_USE_TLS`, `DJANGO_EMAIL_USE_SSL` | Activa el modo seguro requerido por el proveedor; TLS y SSL no deben activarse simultáneamente. |
+| `DJANGO_DEFAULT_FROM_EMAIL` | Dirección remitente validada por el proveedor. |
+| `DATABASE_URL` | URL PostgreSQL completa del proveedor, con credenciales y parámetros SSL dados por ese proveedor. La aplicación acepta esquemas `postgres://` y `postgresql://`. |
+| `DJANGO_DB_CONN_MAX_AGE` | `0` por defecto para funciones serverless. |
+| `DJANGO_STORAGE_BACKEND` | Debe ser `s3` en producción para persistir imágenes fuera de Vercel. |
+| `AWS_STORAGE_BUCKET_NAME` | Nombre del bucket privado. |
+| `AWS_S3_REGION_NAME` | Región del bucket, cuando aplique. |
+| `AWS_S3_ENDPOINT_URL` | Endpoint del proveedor S3 compatible; vacío para AWS. |
+| `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY` | Credenciales privadas con permisos mínimos para leer, escribir y eliminar objetos del bucket. |
+
+Se puede usar en lugar de `DATABASE_URL` el conjunto `DJANGO_DB_ENGINE=django.db.backends.postgresql`, `DJANGO_DB_NAME`, `DJANGO_DB_USER`, `DJANGO_DB_PASSWORD`, `DJANGO_DB_HOST` y `DJANGO_DB_PORT`. La contraseña debe seguir siendo un secreto. PostgreSQL debe aceptar conexiones desde el despliegue Vercel y requerir TLS según las instrucciones del proveedor. No dejes `DATABASE_URL` con SQLite: con `DJANGO_DEBUG=false`, SQLite se rechaza explícitamente.
+
+Vercel no ejecuta automáticamente las migraciones de la aplicación; aplícalas contra la base de datos de producción antes del primer despliegue y después de cada cambio de esquema autorizado. El sistema aún conserva una caché local en memoria por defecto: para que los límites de frecuencia funcionen entre instancias Vercel, configura una caché compartida mediante `DJANGO_CACHE_BACKEND` y `DJANGO_CACHE_LOCATION`.
